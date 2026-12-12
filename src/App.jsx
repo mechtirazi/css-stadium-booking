@@ -28,6 +28,7 @@ import {
   EyeOff,
   Volume2,
   VolumeX,
+  Film,
 } from 'lucide-react';
 import Stadium3D from './components/Stadium3D';
 import RealStadiumExplorer from './components/RealStadiumExplorer';
@@ -74,6 +75,17 @@ export default function App() {
   const [autoRotate, setAutoRotate] = useState(false);
   const [hudHidden, setHudHidden] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [isRecordingReel, setIsRecordingReel] = useState(false);
+  const [reelSeconds, setReelSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!isRecordingReel) {
+      setReelSeconds(0);
+      return;
+    }
+    const id = setInterval(() => setReelSeconds((s) => Math.min(14, s + 1)), 1000);
+    return () => clearInterval(id);
+  }, [isRecordingReel]);
 
   const [bookingOpen, setBookingOpen] = useState(false);
   const [matches, setMatches] = useState(UPCOMING_MATCHES);
@@ -326,6 +338,8 @@ export default function App() {
               realPhotoUrl={realPhotoUrl}
               panoMode={heroMode === 'pano'}
               autoRotate={autoRotate}
+              isRecordingReel={isRecordingReel}
+              onReelComplete={() => setIsRecordingReel(false)}
               moveActionRef={moveActionRef}
               onReady={handleSceneReady}
             />
@@ -355,7 +369,7 @@ export default function App() {
         </div>
 
         {/* Top-Left Title & Mode Switcher */}
-        {!hudHidden && (
+        {!hudHidden && !isRecordingReel && (
         <div className="hud-overlay-top-left">
           <span className="badge-pill">
             <span className="live-dot" /> Next Match: {matches[0]?.home} vs {matches[0]?.away} • {matches[0]?.date}
@@ -393,7 +407,7 @@ export default function App() {
         )}
 
         {/* Right Floating Zone Inspector */}
-        {!hudHidden && (
+        {!hudHidden && !isRecordingReel && (
         <aside className="hud-zone-card">
           {selectedZone.image && (
             <div style={{ borderRadius: '10px', overflow: 'hidden', height: '125px', marginBottom: '0.85rem', border: '1px solid var(--border-subtle)' }}>
@@ -705,6 +719,14 @@ export default function App() {
               className={`cam-btn ${lightingMode === 'night' ? 'active' : ''}`}
             >
               <Moon size={14} /> Night
+            </button>
+            <button
+              onClick={() => setIsRecordingReel((r) => !r)}
+              className={`cam-btn ${isRecordingReel ? 'active' : ''}`}
+              style={{ color: isRecordingReel ? '#ef4444' : '#f87171' }}
+              title="Record a 14s 60fps cinematic video Reel of the 3D stadium"
+            >
+              <Film size={14} /> {isRecordingReel ? `REC ${reelSeconds}s/14s` : 'Record Reel'}
             </button>
             <div style={{ width: '1px', height: '20px', background: 'var(--border-subtle)', margin: '0 0.2rem' }} />
             <button

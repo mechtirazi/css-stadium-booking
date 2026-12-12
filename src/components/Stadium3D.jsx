@@ -110,6 +110,8 @@ export default function Stadium3D({
   realPhotoUrl,
   panoMode,
   autoRotate = false,
+  isRecordingReel = false,
+  onReelComplete,
   moveActionRef,
   onReady,
 }) {
@@ -126,6 +128,9 @@ export default function Stadium3D({
   const controlsRef = useRef(null);
   const autoRotateRef = useRef(autoRotate);
   autoRotateRef.current = autoRotate;
+  const reelRef = useRef({ active: isRecordingReel, startTime: null, recorder: null, chunks: [], onComplete: onReelComplete });
+  reelRef.current.active = isRecordingReel;
+  reelRef.current.onComplete = onReelComplete;
   const droneStartTimeRef = useRef(null);
   const zoneMeshesRef = useRef({});
   const seatMarkerRef = useRef(null);
@@ -1296,8 +1301,75 @@ export default function Stadium3D({
         if (anim.progress >= 1) anim.animating = false;
       }
 
+      // 14-Second Choreographed Instagram Reel Camera Timeline (overrides normal controls while recording)
+      if (reelRef.current.active) {
+        if (reelRef.current.startTime === null) {
+          reelRef.current.startTime = elapsed;
+          reelRef.current.chunks = [];
+          try {
+            const stream = renderer.domElement.captureStream(60);
+            const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+            const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+            rec.ondataavailable = (ev) => {
+              if (ev.data.size > 0) reelRef.current.chunks.push(ev.data);
+            };
+            rec.onstop = () => {
+              const blob = new Blob(reelRef.current.chunks, { type: mime });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'stade-taieb-mhiri-reel.webm';
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 4000);
+              reelRef.current.onComplete?.();
+            };
+            rec.start();
+            reelRef.current.recorder = rec;
+          } catch {
+            reelRef.current.onComplete?.();
+          }
+        }
+
+        const rt = elapsed - reelRef.current.startTime;
+        const setKeyframe = (p0, t0, p1, t1, alpha) => {
+          const k = easeInOutCubic(Math.max(0, Math.min(1, alpha)));
+          camera.position.set(
+            THREE.MathUtils.lerp(p0[0], p1[0], k),
+            THREE.MathUtils.lerp(p0[1], p1[1], k),
+            THREE.MathUtils.lerp(p0[2], p1[2], k)
+          );
+          controls.target.set(
+            THREE.MathUtils.lerp(t0[0], t1[0], k),
+            THREE.MathUtils.lerp(t0[1], t1[1], k),
+            THREE.MathUtils.lerp(t0[2], t1[2], k)
+          );
+        };
+
+        if (rt < 3.5) {
+          // 0-3.5s: High-altitude Champions League aerial sweep over Sfax & stadium
+          setKeyframe([65, 52, -58], [0, 2, 0], [18, 22, -26], [-10, 4, 0], rt / 3.5);
+        } else if (rt < 7.0) {
+          // 3.5-7.0s: Swoop across Tribune d'Honneur (C S S) & player tunnel
+          setKeyframe([18, 22, -26], [-10, 4, 0], [-2, 6.2, 8], [-24, 4, 0], (rt - 3.5) / 3.5);
+        } else if (rt < 10.5) {
+          // 7.0-10.5s: Glide out to the CSS MAN Alpha Bus in VIP Bay
+          setKeyframe([42, 7.5, 42], [54, 2, 26], [65, 5.2, 34], [54, 2, 26], (rt - 7.0) / 3.5);
+        } else if (rt < 14.0) {
+          // 10.5-14.0s: Low pitch-side flyover looking toward Virage Nord Scoreboard
+          setKeyframe([0, 3.2, -18], [0, 6, 36], [12, 16, -24], [0, 4, 10], (rt - 10.5) / 3.5);
+        } else if (reelRef.current.recorder?.state === 'recording') {
+          reelRef.current.recorder.stop();
+          reelRef.current.startTime = null;
+        }
+      } else {
+        if (reelRef.current.recorder?.state === 'recording') {
+          reelRef.current.recorder.stop();
+        }
+        reelRef.current.startTime = null;
+      }
+
       // Champions League Broadcast Drone Shot: Smooth 360° spiral descent from high aerial view down to pitch level
-      if (autoRotateRef.current && !isSeated && !cameraTargetRef.current.animating) {
+      if (!reelRef.current.active && autoRotateRef.current && !isSeated && !cameraTargetRef.current.animating) {
         if (droneStartTimeRef.current === null) droneStartTimeRef.current = elapsed;
         const dtDrone = elapsed - droneStartTimeRef.current;
         // Slow, majestic Champions League spiral: high sky (y=68, r=82) -> pitch (y=3.8, r=15)
